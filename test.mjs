@@ -33,3 +33,24 @@ for (const icon of JSON.parse(fs.readFileSync("app.webmanifest")).icons) {
 }
 assert.ok(JSON.parse(fs.readFileSync("air.json")).some((a) => a[0] === "TRD"));
 console.log("Query, missing fare, airport and icon checks passed");
+const aviation = fs.readFileSync("aviation.js", "utf8");
+const { canExport, distance } = vm.runInNewContext(
+  aviation + ";({canExport,distance})",
+  {
+    air: Object.fromEntries(
+      JSON.parse(fs.readFileSync("air.json")).map((r) => [r[0], r]),
+    ),
+  },
+);
+assert.ok(Math.abs(distance("TRD", "LAX") - 8302) < 2);
+assert.equal(canExport({}), false);
+assert.equal(
+  canExport({
+    outbound_departure_local: "2027-01-02T10:00:00+01:00",
+    outbound_arrival_local: "2027-01-02T12:00:00+01:00",
+  }),
+  true,
+);
+const one = params({ ...initial, trip: "One way", mode: "± days", flex: 2 });
+assert.equal(one.one_way, true);
+assert.equal(Date.parse(one.latest) - Date.parse(one.earliest), 4 * 86400000);

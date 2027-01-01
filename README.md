@@ -1,6 +1,6 @@
 # AERION
 
-A static, local-first flight search PWA. The only external runtime service is [WhenToFly](https://whentofly.io/integrators). No login, API key, database or package installation is needed to run the app. The GitHub repository and published Pages site are public. Favorites, searches, ages and observations stay in the browser. The fare service receives route, dates, passenger counts by age band, cabin and supported search constraints. Opening a booking link shares the visit with the provider and its partners.
+A static, local-first flight search PWA. Flight prices come from [WhenToFly](https://whentofly.io/integrators). No login, API key, database or package installation is needed to run the app. The GitHub repository and published Pages site are public. Favorites, searches, ages and observations stay in the browser. The fare service receives route, dates, passenger counts by age band, cabin and supported search constraints. Opening a booking link shares the visit with the provider and its partners.
 
 ## Publish once
 
@@ -11,6 +11,13 @@ A static, local-first flight search PWA. The only external runtime service is [W
 [QR code for the Pages address](docs/iphone.png)
 
 Accept the in-app update to load a new build. Saved data is local to each browser and origin. Use Settings → Export data and import a trusted backup to move between devices, the preview and Pages. Keep exported files private. Clearing site data removes saved information. The watchlist checks up to three eligible searches when opened online. There is no background server or push delivery.
+
+## Aviation tools
+
+- Radar embeds the public [ADSB.lol](https://adsb.lol/) map on demand. Choose an airport, pan or zoom, and select a reported aircraft. Coverage is incomplete and positions may be delayed. Use for reference only.
+- Airport details show local time, distance and [Open-Meteo](https://open-meteo.com/) model weather. The radar and weather services receive the airport coordinates. [ADSBDB](https://www.adsbdb.com/) receives the callsign when you request a reference route. These features need internet access.
+- An external Google Flights link can open a search for a route with no matching prices. Confirm all criteria on Google. Calendar exports are tentative journey options. They require explicit time zone offsets for each outbound and return timestamp.
+- Manrope is bundled under the SIL Open Font License. The mobile and desktop backgrounds use [clouds](https://images.unsplash.com/photo-1500835556837-99ac94a94552) and [sunset](https://images.unsplash.com/photo-1506012787146-f92b2d7d6d96) from Unsplash.
 
 ## Search behavior
 

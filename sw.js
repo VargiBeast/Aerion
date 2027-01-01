@@ -6,23 +6,29 @@ self.oninstall = (e) =>
     caches
       .open(version)
       .then((c) =>
-        c.addAll([
-          "./",
-          "index.html",
-          "style.css",
-          "app.js",
-          "icons.svg",
-          "air.json",
-          "app.webmanifest",
-          "180.png",
-          "192.png",
-          "512.png",
-          "sky.webp",
-          "LHR.webp",
-          "HND.webp",
-          "DXB.webp",
-          "CPH.webp",
-        ].map(path => new Request(path, { cache: "reload" }))),
+        c.addAll(
+          [
+            "./",
+            "index.html",
+            "style.css",
+            "app.js",
+            "icons.svg",
+            "air.json",
+            "app.webmanifest",
+            "180.png",
+            "192.png",
+            "512.png",
+            "dawn.webp",
+            "horizon.webp",
+            "manrope.woff2",
+            "aviation.js",
+            "flight.css",
+            "LHR.webp",
+            "HND.webp",
+            "DXB.webp",
+            "CPH.webp",
+          ].map((path) => new Request(path, { cache: "reload" })),
+        ),
       ),
   );
 self.onmessage = (e) => {

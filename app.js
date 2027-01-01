@@ -87,8 +87,8 @@ const cities = {
 const nameOf = (k) =>
   k === "anywhere" ? "Anywhere" : cities[k] || air[k]?.[1] || k;
 const label = (k) => (k.includes(",") ? k : k ? nameOf(k) : "Anywhere");
-const titles = ["Flights", "Explore", "Saved", "Settings"],
-  icons = ["plane", "compass", "heart", "settings-2"];
+const titles = ["Flights", "Explore", "Saved", "Settings", "Radar"],
+  icons = ["plane", "compass", "heart", "settings-2", "radar"];
 const cabins = ["economy", "premium_economy", "business", "first"],
   pretty = (s) => s[0].toUpperCase() + s.slice(1).replaceAll("_", " ");
 const select = (k, t, values, v = q[k]) =>
@@ -147,20 +147,33 @@ modal.onclose = () => {
 };
 function apply() {
   modal.close();
+  if (
+    document.body.classList.contains("searching") &&
+    JSON.stringify(q) !== JSON.stringify(query)
+  ) {
+    home();
+    return;
+  }
   render();
 }
 function render() {
   save();
-  document.body.className = db.graphics === "Low power" ? "low" : "";
-  $("nav").innerHTML = titles
-    .map((t, i) =>
-      btn(icon(icons[i]) + t, "go(" + i + ")", active === i ? "active" : ""),
-    )
+  document.body.classList.toggle("low", db.graphics === "Low power");
+  document.body.dataset.view = active;
+  $("nav").innerHTML = [0, 1, 4, 2, 3]
+    .map((i) => {
+      let t = titles[i];
+      return btn(
+        icon(icons[i]) + t,
+        "go(" + i + ")",
+        active === i ? "active" : "",
+      );
+    })
     .join("");
   $("#tools").innerHTML =
     btn("🇳🇴 &nbsp;" + esc(q.currency) + icon("chevron-down"), "settings()") +
-    btn(icon("bookmark"), "go(2)", "circle");
-  $("#tools button:last-child").ariaLabel = "Saved trips";
+    btn(icon("earth"), "mapView()", "circle");
+  $("#tools button:last-child").ariaLabel = "Route globe";
   $("#globe").innerHTML = icon("earth") + "Globe view";
   const drop = (i, t, fn, c) =>
     btn(icon(i) + esc(t) + icon("chevron-down"), fn, c);
@@ -187,16 +200,27 @@ function render() {
       "right",
     ) +
     "</div><div class=fields><div class=pair>" +
-    field("plane-takeoff", "From", label(q.from), "place(0)") +
+    airportField(q.from, 0) +
     btn(icon("arrow-right-left"), "swap()", "swap") +
-    field("plane-landing", "To", label(q.to), "place(1)") +
+    airportField(q.to, 1) +
     "</div><div class=pair>" +
-    field("calendar-days", "Departure", fmt(q.start), "calendar(0)") +
-    (q.trip === "One way" && q.mode === "Exact"
+    field(
+      "calendar-days",
+      q.mode === "Entire month" ? "Travel month" : "Departure",
+      q.mode === "Entire month"
+        ? new Date(q.start).toLocaleDateString("en-GB", {
+            month: "long",
+            year: "numeric",
+            timeZone: "UTC",
+          })
+        : fmt(q.start),
+      "calendar(0)",
+    ) +
+    (q.mode === "Entire month" || (q.trip === "One way" && q.mode !== "Window")
       ? ""
       : field(
           "calendar-days",
-          q.mode === "Window" ? "Latest" : "Return",
+          ["Window", "Weekend"].includes(q.mode) ? "Latest" : "Return",
           fmt(q.end),
           "calendar(1)",
         )) +
@@ -206,15 +230,17 @@ function render() {
     btn(icon("sparkles") + "Smart search", "smart()") +
     btn(
       icon("calendar-range") +
-        (q.mode === "Exact" ? "Flexible dates" : esc(q.mode)),
+        (q.mode === "Exact" ? "Flexible dates" : flexTitle(q)),
       "dates()",
     ) +
     "</div>";
+  if ($(".quick")) $(".quick").outerHTML = toolsStrip();
   $(".swap").ariaLabel = "Swap airports";
   $(".controls .right").ariaLabel = "Filters";
 }
 function go(i) {
   if (i === 3) return settings();
+  document.body.classList.remove("searching");
   active = i;
   controller?.abort();
   render();
@@ -225,8 +251,8 @@ function go(i) {
     explore();
   }
   if (i === 2) saved();
-  if (i === 2) content.scrollIntoView();
-  else window.scrollTo(0, 0);
+  if (i === 4) radar();
+  window.scrollTo(0, 0);
 }
 function home() {
   go(0);
@@ -234,6 +260,7 @@ function home() {
 const featured = ["LHR", "HND", "DXB", "CPH"];
 function discover() {
   content.innerHTML =
+    toolsStrip() +
     "<div class=between><h2>Explore destinations</h2>" +
     btn("Explore all " + icon("arrow-right"), "go(1)", "link") +
     "</div><div class=cards>" +
@@ -286,7 +313,12 @@ function trip() {
     "Journey type",
     "<div class=list>" +
       ["Round trip", "One way"]
-        .map((t, i) => btn(t, "q.trip=this.textContent;apply()"))
+        .map((t, i) =>
+          btn(
+            t,
+            "q.trip=this.textContent;if(q.trip==='One way'&&q.mode==='Weekend')q.mode='Exact';apply()",
+          ),
+        )
         .join("") +
       btn("Multi-city", "planner(false)") +
       btn("Open-jaw", "planner(true)") +
@@ -432,6 +464,7 @@ function setPlace(a) {
   if (!a.length || a.length > (side === "to" ? 8 : 4))
     return alert("Select 1–" + (side === "to" ? 8 : 4) + " airports");
   q[side] = a.join(",");
+  if (side === "from") radarAirport = undefined;
   apply();
 }
 function people(ages = q.ages, cabin = q.cabin) {
@@ -501,6 +534,24 @@ function dates() {
       "</div><p>Month uses the departure month. Window and month include the return date. Weekend searches Friday to Sunday in the window.</p>",
     "setDates()",
   );
+  const mode = modal.querySelector("select");
+  function showRelevant() {
+    let one = q.trip === "One way",
+      windowed = ["Window", "Weekend"].includes(mode.value);
+    for (let k of ["end", "min", "max", "flex"])
+      modal.querySelector("[name=" + k + "]").parentElement.hidden =
+        k === "end"
+          ? mode.value === "Entire month" || (one && !windowed)
+          : k === "flex"
+            ? mode.value !== "± days"
+            : one || !["Window", "Entire month"].includes(mode.value);
+    modal.querySelector("p").textContent = one
+      ? "Choose a departure date or a range of departures."
+      : "Window and month include the return. Weekend searches Friday to Sunday.";
+  }
+  if (q.trip === "One way") mode.querySelector("[value=Weekend]").remove();
+  mode.onchange = showRelevant;
+  showRelevant();
 }
 function setDates() {
   if (
@@ -528,7 +579,11 @@ function calendar(i, m = (i ? q.end : q.start).slice(0, 7)) {
     lo = Math.min(...p),
     hi = Math.max(...p);
   openBox(
-    i ? "Return date" : "Departure date",
+    i
+      ? q.mode === "Window" || q.mode === "Weekend"
+        ? "Latest date"
+        : "Return date"
+      : "Departure date",
     "<div class=between>" +
       btn(
         icon("chevron-left"),
@@ -574,11 +629,13 @@ function calendar(i, m = (i ? q.end : q.start).slice(0, 7)) {
   );
 }
 function pick(i, d) {
+  let wasSearching = document.body.classList.contains("searching");
+  if (wasSearching) home();
   q[i ? "end" : "start"] = d;
-  q.mode = "Exact";
+  if (q.mode === "Entire month") q.mode = "Exact";
   if (q.end <= q.start && !i) q.end = date(7, d);
   render();
-  if (!i && q.trip !== "One way") calendar(1);
+  if (!i && (q.trip !== "One way" || q.mode === "Window")) calendar(1);
   else modal.close();
 }
 const fields = {
@@ -682,12 +739,14 @@ function preset() {
   }
 }
 function explore() {
+  discover();
   content.innerHTML =
     "<div class=box><h2>Explore from " +
     esc(label(q.from)) +
     "</h2><p>Search Anywhere for observed fares. Set a budget and country in Filters, or a stay length in Flexible dates.</p>" +
     btn("Find destinations", "search()", "primary") +
-    "</div>";
+    "</div>" +
+    content.innerHTML;
 }
 function smart() {
   openBox(
@@ -1031,10 +1090,12 @@ async function search(verify = false) {
   fares = [];
   compare = [];
   active = 0;
+  document.body.classList.add("searching");
+  window.scrollTo(0, 0);
   render();
   content.innerHTML =
     "<div class=box><h2>Searching WhenToFly…</h2><progress></progress>" +
-    btn("Cancel", "controller.abort();discover()") +
+    btn("Cancel", "home()") +
     "</div>";
   content.scrollIntoView({ behavior: "smooth", block: "nearest" });
   try {
@@ -1062,10 +1123,11 @@ async function search(verify = false) {
   } catch (e) {
     if (!signal.aborted)
       content.innerHTML =
+        searchHeader() +
         "<div class=box><h3>Search unavailable</h3><p>" +
         esc(e.message) +
         "</p>" +
-        btn("Retry", "search()", "pill") +
+        btn("Retry", "restoreQuery();search()", "pill") +
         btn("Save search", "storeQuery('saved')") +
         "</div>";
   }
@@ -1103,48 +1165,23 @@ function results() {
     Number.isFinite(modes[sort](r)) ? modes[sort](r) : Infinity;
   let ranked = fares.slice().sort((a, b) => value(a) - value(b)),
     low = Math.min(...fares.map((r) => r.price));
+  if (!fares.length) {
+    content.innerHTML = searchHeader() + emptyState();
+    return;
+  }
   content.innerHTML =
-    "<div class=box><div class=between><h2>" +
-    route(query) +
-    " · " +
+    searchHeader() +
+    '<div class="between sorting"><h2>' +
     fares.length +
-    (fares.length === 1 ? " offer" : " offers") +
+    (fares.length === 1 ? " flight" : " flights") +
     "</h2>" +
     select("sort", "Sort by", Object.keys(modes), sort) +
-    "</div><p>" +
-    esc(query.start) +
-    " – " +
-    esc(query.end) +
-    " · " +
-    esc(query.cabin) +
-    " · " +
-    query.ages.length +
-    " traveler(s) · " +
-    esc(query.mode) +
-    "</p><div class=row>" +
-    btn("Save search", "storeQuery('saved')", "pill") +
-    btn("Watch", "storeQuery('watch')", "pill") +
-    btn("Calendar", "restoreQuery();calendar(0)", "pill") +
-    btn("Price matrix", "matrix()", "pill") +
-    btn("Map", "mapView(-1,true)", "pill") +
-    btn("Recheck", "restoreQuery();search(true)", "pill") +
-    (compare.length
-      ? btn("Compare (" + compare.length + ")", "comparison()", "primary")
-      : "") +
-    "</div><p>" +
-    (fares.length
-      ? "Observed fares only. Confirm the final price with the seller. "
-      : "") +
-    esc(query.notice) +
-    "</p>" +
-    (query.mode === "Exact" && query.start > date()
-      ? btn(
-          "Check ± 2 days",
-          "restoreQuery();q.mode='± days';q.flex=2;search()",
-          "link",
-        )
-      : "") +
     "</div>" +
+    resultTools() +
+    (compare.length
+      ? btn("Compare (" + compare.length + ")", "comparison()", "primary wide")
+      : "") +
+    noticeDetails() +
     ranked
       .map((r, j) =>
         card(
@@ -1183,56 +1220,17 @@ function booking(r) {
 function card(r, i, badge = "", low = 0, archive = false, multi = false) {
   let time = r.price_checked_at || r.found_at;
   let legs = (r.back ? ["outbound", "return"] : ["outbound"])
-    .map((l, j) => {
-      let pre = j ? "return_" : "",
-        dep = r[l + "_departure_local"],
-        arr = r[l + "_arrival_local"],
-        stops = r[pre + "transfers"],
-        cs = r[pre + "connections"];
-      return (
-        "<div class=row><strong>" +
-        esc(j ? r.return_origin_airport || r.to : r.from) +
-        " " +
-        esc(dep?.slice(11, 16)) +
-        "</strong><div class=line></div>" +
-        icon("plane") +
-        (stops == null
-          ? "Stops unknown"
-          : stops
-            ? stops + " stop(s)"
-            : "Nonstop") +
-        "<div class=line></div><strong>" +
-        esc(j ? r.return_destination_airport || r.from : r.to) +
-        " " +
-        esc(arr?.slice(11, 16)) +
-        "</strong></div><p>" +
-        esc(dep || (j ? r.back : r.day)) +
-        " → " +
-        esc(arr || "Arrival unknown") +
-        " · " +
-        hours((new Date(arr) - new Date(dep)) / 60000) +
-        " " +
-        esc(r[pre + "flight_numbers"]?.join?.(" · ")) +
-        "</p>" +
-        (cs || [])
-          .map(
-            (c) =>
-              "<p>Via " + esc(c.airport) + " · " + hours(c.minutes) + "</p>",
-          )
-          .join("")
-      );
-    })
+    .map((l, j) => schedule(r, l, j))
     .join("");
   return (
     "<article id=fare" +
     i +
     " class=box><div class=between><div><small class=blue>" +
-    badge +
-    (r.price === low ? "Lowest price" : "") +
+    [badge.replace(/ · $/, ""), r.price === low ? "Lowest price" : ""]
+      .filter(Boolean)
+      .join(" · ") +
     "</small><h2>" +
     esc(nameOf(r.to)) +
-    " · " +
-    route(r) +
     "</h2><p>" +
     esc(r.airline_name || r.airline || "Airline unknown") +
     " · " +
@@ -1262,6 +1260,13 @@ function card(r, i, badge = "", low = 0, archive = false, multi = false) {
             hours(fares.find((x) => x.price === low).duration - r.duration)
           : "") +
         "</p>"
+      : "") +
+    (canExport(r)
+      ? btn(
+          icon("calendar-days") + "Add option to calendar",
+          "exportTrip(" + i + "," + archive + ")",
+          "calendarExport",
+        )
       : "") +
     "<details><summary>Fare & booking details</summary><p>" +
     esc(r.price_provenance?.provider || "WhenToFly") +
@@ -1376,39 +1381,55 @@ function loadQuery(k, i) {
 function saved() {
   content.innerHTML =
     "<h2>Your trips</h2>" +
+    (![
+      db.watch,
+      db.saved,
+      db.recent,
+      db.fav,
+      db.flights,
+      db.presets,
+      db.history,
+    ].some((x) => x.length)
+      ? "<section class=empty><div class=halo>" +
+        icon("bookmark") +
+        "</div><h2>Plan your first trip</h2><p>Save a fare or watch a route to keep it here on this device.</p>" +
+        btn("Find flights", "home()", "primary wide") +
+        "</section>"
+      : "") +
     ["watch", "saved", "recent", "fav", "flights", "presets"]
-      .map(
-        (k, n) =>
-          "<h3>" +
-          [
-            "Price watch",
-            "Saved searches",
-            "Recent searches",
-            "Favorite destinations",
-            "Saved offers",
-            "Filter presets",
-          ][n] +
-          "</h3>" +
-          (db[k]
-            .map((o, i) =>
-              k === "flights"
-                ? card(o, i, "", 0, true)
-                : '<div class="box between">' +
-                  (k === "fav"
-                    ? btn(esc(nameOf(o)), "q.to=db.fav[" + i + "];home()")
-                    : k === "presets"
-                      ? btn(esc(o.title), "filters(db.presets[" + i + "].f)")
-                      : btn(
-                          route(o) + " · " + esc(o.start) + " " + esc(o.last),
-                          "loadQuery('" + k + "'," + i + ")",
-                        )) +
-                  btn(icon("trash-2"), "removeItem('" + k + "'," + i + ")") +
-                  "</div>",
-            )
-            .join("") || "<p>Nothing saved yet.</p>"),
+      .map((k, n) =>
+        !db[k].length
+          ? ""
+          : "<h3>" +
+            [
+              "Price watch",
+              "Saved searches",
+              "Recent searches",
+              "Favorite destinations",
+              "Saved offers",
+              "Filter presets",
+            ][n] +
+            "</h3>" +
+            (db[k]
+              .map((o, i) =>
+                k === "flights"
+                  ? card(o, i, "", 0, true)
+                  : '<div class="box between">' +
+                    (k === "fav"
+                      ? btn(esc(nameOf(o)), "q.to=db.fav[" + i + "];home()")
+                      : k === "presets"
+                        ? btn(esc(o.title), "filters(db.presets[" + i + "].f)")
+                        : btn(
+                            route(o) + " · " + esc(o.start) + " " + esc(o.last),
+                            "loadQuery('" + k + "'," + i + ")",
+                          )) +
+                    btn(icon("trash-2"), "removeItem('" + k + "'," + i + ")") +
+                    "</div>",
+              )
+              .join("") || "<p>Nothing saved yet.</p>"),
       )
       .join("") +
-    "<h3>Observation history</h3>" +
+    (db.history.length ? "<h3>Observation history</h3>" : "") +
     db.history
       .slice(0, 40)
       .map(
@@ -1610,33 +1631,36 @@ fetch("air.json")
     console.error(e);
   });
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then((reg) => {
-    function update() {
-      if (!navigator.serviceWorker.controller) return;
-      let bar = $("aside");
-      bar.hidden = false;
-      bar.innerHTML =
-        "An update is available " + btn("Update", "installUpdate()", "primary");
-      window.installUpdate = () => {
-        navigator.serviceWorker.addEventListener(
-          "controllerchange",
-          () => location.reload(),
-          { once: true },
-        );
-        reg.waiting?.postMessage("update");
+  navigator.serviceWorker
+    .register("sw.js", { updateViaCache: "none" })
+    .then((reg) => {
+      function update() {
+        if (!navigator.serviceWorker.controller) return;
+        let bar = $("aside");
+        bar.hidden = false;
+        bar.innerHTML =
+          "An update is available " +
+          btn("Update", "installUpdate()", "primary");
+        window.installUpdate = () => {
+          navigator.serviceWorker.addEventListener(
+            "controllerchange",
+            () => location.reload(),
+            { once: true },
+          );
+          reg.waiting?.postMessage("update");
+        };
+      }
+      if (reg.waiting) update();
+      reg.onupdatefound = () => {
+        let sw = reg.installing;
+        sw.onstatechange = () => {
+          if (sw.state === "installed") update();
+        };
       };
-    }
-    if (reg.waiting) update();
-    reg.onupdatefound = () => {
-      let sw = reg.installing;
-      sw.onstatechange = () => {
-        if (sw.state === "installed") update();
-      };
-    };
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) reg.update().catch(() => {});
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) reg.update().catch(() => {});
+      });
     });
-  });
 
 function matrix() {
   let rows = db.history.filter((r) => r.key === key(query));
