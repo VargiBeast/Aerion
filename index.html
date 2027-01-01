@@ -1,6 +1,60 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1, viewport-fit=cover"><title>AERION · Flight Search</title><meta name=theme-color content="#061022"><meta name=apple-mobile-web-app-capable content=yes><link rel=manifest href=app.webmanifest><link rel=apple-touch-icon href=180.png><link rel=icon href=192.png><link rel=stylesheet href=style.css></head>
-<body><div class=sky></div><header><div class=wrap><button class=brand onclick="home()"> <svg viewBox="0 0 50 42"><path fill="white" stroke="none" d="M1 39 25 2 49 39 36 34 25 16 15 32 28 26 31 31Z"/></svg>AERION</button><nav></nav><div id=tools></div></div></header>
-<main class=wrap><section id=intro><div><div class=eyebrow>Personal flight search</div><h1>Where to <em>next?</em></h1></div><button id=globe onclick="mapView()"></button></section>
-<section class=glass id=panel>Preparing your flight search…</section><section id=content></section>
-<footer>Fares by <a href="https://whentofly.io/?ch=out-aerion" target=_blank rel=noopener>WhenToFly</a> · They may earn commission on bookings. Confirm prices, availability and terms with the seller.</footer></main>
-<dialog></dialog><aside hidden></aside><script src=app.js defer></script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>AERION · Flight Search</title>
+    <meta name="theme-color" content="#061022" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="apple-touch-icon" href="180.png" />
+    <link rel="icon" href="192.png" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="sky"></div>
+    <header>
+      <div class="wrap">
+        <button class="brand" onclick="home()">
+          <svg viewBox="0 0 50 42">
+            <path
+              fill="white"
+              stroke="none"
+              d="M1 39 25 2 49 39 36 34 25 16 15 32 28 26 31 31Z"
+            /></svg
+          >AERION
+        </button>
+        <nav></nav>
+        <div id="tools"></div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="intro">
+        <div>
+          <div class="eyebrow">Personal flight search</div>
+          <h1>Where to <em>next?</em></h1>
+        </div>
+        <button id="globe" onclick="mapView()"></button>
+      </section>
+      <section class="glass" id="panel">Preparing your flight search…</section>
+      <section id="content"></section>
+      <footer>
+        Fares by
+        <a
+          href="https://whentofly.io/?ch=out-aerion"
+          target="_blank"
+          rel="noopener"
+          >WhenToFly</a
+        >
+        · They may earn commission on bookings. Confirm prices, availability and
+        terms with the seller.
+      </footer>
+    </main>
+    <dialog></dialog>
+    <aside hidden></aside>
+    <script src="app.js" defer></script>
+  </body>
+</html>
