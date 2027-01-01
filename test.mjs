@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import vm from "node:vm";
 import assert from "node:assert/strict";
-const source = fs.readFileSync("app.js", "utf8").split("fetch('air.json')")[0];
+const source = fs.readFileSync("app.js", "utf8").split('fetch("air.json")')[0];
 const { params, normalize, initial } = vm.runInNewContext(
   source + ";({params,normalize,initial})",
   { document: { querySelector: () => ({}) }, localStorage: {}, Intl },
