@@ -4,8 +4,8 @@ A static, local-first flight search PWA. The only external runtime service is [W
 
 ## Publish once
 
-1. In [Settings → Pages](https://github.com/VargiBeast/Aerion/settings/pages), choose **GitHub Actions** as the source.
-2. Run [Publish AERION](https://github.com/VargiBeast/Aerion/actions/workflows/pages.yml) on main, or push a change. The workflow tests, builds and deploys the dist directory. A successful deployment is required before using the address below.
+1. In [Settings → Pages](https://github.com/VargiBeast/Aerion/settings/pages), select **Deploy from a branch**, **main**, **/(root)** and Save. GitHub publishes using its built-in Pages job. The repository workflow checks the build separately.
+2. If using **GitHub Actions** as the Pages source instead, run [Publish AERION](https://github.com/VargiBeast/Aerion/actions/workflows/pages.yml) on main. In this mode the repository workflow deploys the tested dist directory. A successful deployment is required before using the address below.
 3. Visit [AERION](https://vargibeast.github.io/Aerion/) in Safari. Choose Share → Add to Home Screen → Open as Web App if offered → Add. Open once online.
 
 [QR code for the Pages address](docs/iphone.png)

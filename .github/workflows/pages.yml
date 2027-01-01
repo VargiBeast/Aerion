@@ -5,25 +5,46 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
-concurrency:
-  group: pages
-  cancel-in-progress: false
+  pages: read
 jobs:
-  publish:
+  check:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
+    outputs:
+      mode: ${{ steps.source.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: bash build.sh
+      - id: source
+        name: Check Pages publishing source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_pages)" != true ]]; then
+            echo "::warning::Pages is disabled. Select main and /(root) in Settings > Pages."
+            echo "Build passed. **No deployment**. [Enable Pages]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/pages)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mode=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type)
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          echo "Pages publishing mode is $mode. Branch publishing uses GitHub's separate Pages job." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
+        if: steps.source.outputs.mode == 'workflow'
         with:
           path: dist
+  publish:
+    needs: check
+    if: needs.check.outputs.mode == 'workflow'
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
       - uses: actions/deploy-pages@v4
         id: publish

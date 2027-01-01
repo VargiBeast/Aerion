@@ -1610,7 +1610,7 @@ fetch("air.json")
     console.error(e);
   });
 if ("serviceWorker" in navigator)
-  navigator.serviceWorker.register("sw.js").then((reg) => {
+  navigator.serviceWorker.register("sw.js", {updateViaCache: "none"}).then((reg) => {
     function update() {
       if (!navigator.serviceWorker.controller) return;
       let bar = $("aside");

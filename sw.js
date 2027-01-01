@@ -1,4 +1,6 @@
-const version = "aerion-BUILD_ID";
+// Branch publishing uses Jekyll. The standalone build writes the same script.
+importScripts("./release/version.js");
+const version = "aerion-" + self.aerionRevision;
 self.oninstall = (e) =>
   e.waitUntil(
     caches
@@ -20,7 +22,7 @@ self.oninstall = (e) =>
           "HND.webp",
           "DXB.webp",
           "CPH.webp",
-        ]),
+        ].map(path => new Request(path, { cache: "reload" }))),
       ),
   );
 self.onmessage = (e) => {
