@@ -141,6 +141,7 @@ modal.onclick = (e) => {
     modal.close();
 };
 modal.onclose = () => {
+  clearTimeout(timer);
   stopMap?.();
   stopMap = null;
 };
@@ -287,6 +288,8 @@ function trip() {
       ["Round trip", "One way"]
         .map((t, i) => btn(t, "q.trip=this.textContent;apply()"))
         .join("") +
+      btn("Multi-city", "planner(false)") +
+      btn("Open-jaw", "planner(true)") +
       btn("Flexible destination", "q.to='anywhere';apply()") +
       "</div><p>For multi-city and open-jaw trips, save and search each leg as a separate one-way ticket. Connections are not protected.</p>",
   );
@@ -402,6 +405,11 @@ function suggest(x) {
             "airport",
           ) +
           btn(
+            icon("heart"),
+            "toggleAirport('" + k + "',this)",
+            db.fav.includes(k) ? "liked" : "",
+          ) +
+          btn(
             icon("plus"),
             "if(!chosen.includes('" +
               k +
@@ -413,6 +421,12 @@ function suggest(x) {
       )
       .join("") +
     (list.length ? "" : "<p>No matching airport</p>");
+}
+function toggleAirport(k, b) {
+  db.fav = db.fav.includes(k) ? db.fav.filter((x) => x !== k) : [...db.fav, k];
+  b.classList.toggle("liked");
+  save();
+  if (content.querySelector(".cards")) discover();
 }
 function setPlace(a) {
   if (!a.length || a.length > (side === "to" ? 8 : 4))
@@ -772,6 +786,8 @@ function params(o, verify = false) {
     days = Math.round((new Date(end) - new Date(start)) / 86400000),
     wide = ["Window", "Entire month", "Weekend"].includes(mode),
     delta = mode === "± days" ? +o.flex : 0;
+  if (one && Object.keys(f).some((k) => k.startsWith("return_")))
+    throw Error("Clear return-only filters for a one-way search.");
   if (one && mode === "Weekend") throw Error("Weekend requires a round trip.");
   if (mode === "Entire month") {
     start = start.slice(0, 7) + "-01";
@@ -829,6 +845,7 @@ function normalize(r, o, cached) {
     price = r.price?.amount ?? r.price,
     cur = r.price?.currency || r.currency,
     amount = o.ages.length === 1 ? price : r.party_total_estimate?.amount;
+  if (Boolean(back) !== (o.trip === "Round trip")) return;
   if (r.depart_date && !r.cabin) r = { ...r, cabin: "economy" };
   if (
     f.self &&
@@ -845,6 +862,8 @@ function normalize(r, o, cached) {
     r.cabin !== o.cabin ||
     !/^https:\/\//.test(r.book_url)
   )
+    return;
+  if (o.mode === "Exact" && (day !== o.start || (back && back !== o.end)))
     return;
   if (o.mode === "Weekend" && new Date(day).getUTCDay() !== 5) return;
   if (
@@ -959,7 +978,7 @@ async function request(o, signal, verify = false) {
       let x = normalize(
         r,
         o,
-        metadata.cached || r.freshness?.includes("cached"),
+        metadata.cached || String(r.freshness).includes("cached"),
       );
       if (!x) continue;
       let same = rows.find(
@@ -1065,7 +1084,8 @@ function score(r) {
     ((f.Price ?? 75) * r.price) / Math.min(...fares.map((x) => x.price)) +
     ((f.Duration ?? 25) * (r.duration || 1440)) / 600 +
     (f.Stops ?? 25) * (Number.isFinite(r.stops) ? r.stops : 3) -
-    (f.Airline ?? 25) * Number(codes(f.preferred).includes(r.airline)) +
+    (f.Airline ?? 25) *
+      Number(codes(f.preferred || db.airlines).includes(r.airline)) +
     (f.Departure ?? 25) * (dep ? Math.abs(+dep.slice(11, 13) - 10) / 12 : 1) +
     (f.Arrival ?? 25) * (arr ? Math.abs(+arr.slice(11, 13) - 17) / 12 : 1)
   );
@@ -1088,7 +1108,8 @@ function results() {
     route(query) +
     " · " +
     fares.length +
-    " offers</h2>" +
+    (fares.length === 1 ? " offer" : " offers") +
+    "</h2>" +
     select("sort", "Sort by", Object.keys(modes), sort) +
     "</div><p>" +
     esc(query.start) +
@@ -1104,14 +1125,26 @@ function results() {
     btn("Save search", "storeQuery('saved')", "pill") +
     btn("Watch", "storeQuery('watch')", "pill") +
     btn("Calendar", "restoreQuery();calendar(0)", "pill") +
+    btn("Price matrix", "matrix()", "pill") +
     btn("Map", "mapView(-1,true)", "pill") +
     btn("Recheck", "restoreQuery();search(true)", "pill") +
     (compare.length
       ? btn("Compare (" + compare.length + ")", "comparison()", "primary")
       : "") +
     "</div><p>" +
+    (fares.length
+      ? "Observed fares only. Confirm the final price with the seller. "
+      : "") +
     esc(query.notice) +
-    "</p></div>" +
+    "</p>" +
+    (query.mode === "Exact" && query.start > date()
+      ? btn(
+          "Check ± 2 days",
+          "restoreQuery();q.mode='± days';q.flex=2;search()",
+          "link",
+        )
+      : "") +
+    "</div>" +
     ranked
       .map((r, j) =>
         card(
@@ -1129,6 +1162,9 @@ function results() {
 }
 function booking(r) {
   let seller = r.action_provenance?.seller || r.gate;
+  let partner =
+    r.action_provenance?.affiliate_program ||
+    (r.agent_display?.includes("Aviasales") ? "Aviasales" : "");
   return /^https:\/\//.test(r.book_url)
     ? '<a class="primary pill" target=_blank rel="noopener noreferrer sponsored" href="' +
         esc(r.book_url) +
@@ -1139,11 +1175,12 @@ function booking(r) {
           ? "Pre-filled date search"
           : "WhenToFly partner link") +
         " · " +
+        (partner ? esc(pretty(partner)) + " · " : "") +
         esc(seller || "Seller unknown") +
         " · Confirm itinerary and final price after redirect.</p>"
     : "";
 }
-function card(r, i, badge = "", low = 0, archive = false) {
+function card(r, i, badge = "", low = 0, archive = false, multi = false) {
   let time = r.price_checked_at || r.found_at;
   let legs = (r.back ? ["outbound", "return"] : ["outbound"])
     .map((l, j) => {
@@ -1241,7 +1278,10 @@ function card(r, i, badge = "", low = 0, archive = false) {
         ? "Seller checked"
         : "Observed") +
     " · " +
-    (time ? new Date(time).toLocaleString("en-GB") : "Check time unknown") +
+    (time
+      ? (r.price_checked_at ? "Checked " : "Found ") +
+        new Date(time).toLocaleString("en-GB")
+      : "Check time unknown") +
     " · Retrieved " +
     new Date(r.observed).toLocaleString("en-GB") +
     "</p><div class=between><div>" +
@@ -1249,17 +1289,21 @@ function card(r, i, badge = "", low = 0, archive = false) {
     "</div><div class=row>" +
     (archive
       ? btn("Remove", "removeItem('flights'," + i + ")")
-      : btn(
-          db.flights.some((x) => x.book_url === r.book_url) ? "Saved" : "Save",
-          "saveFlight(" + i + ")",
-          "pill",
-        ) +
-        btn(
-          compare.includes(i) ? "✓ Compare" : "Compare",
-          "toggleCompare(" + i + ")",
-          "pill",
-        ) +
-        btn(icon("globe"), "mapView(" + i + ")", "circle")) +
+      : multi
+        ? btn(icon("globe"), "mapView(" + i + ")", "circle")
+        : btn(
+            db.flights.some((x) => x.book_url === r.book_url)
+              ? "Saved"
+              : "Save",
+            "saveFlight(" + i + ")",
+            "pill",
+          ) +
+          btn(
+            compare.includes(i) ? "✓ Compare" : "Compare",
+            "toggleCompare(" + i + ")",
+            "pill",
+          ) +
+          btn(icon("globe"), "mapView(" + i + ")", "circle")) +
     "</div></div></article>"
   );
 }
@@ -1390,6 +1434,8 @@ function saved() {
 async function refresh() {
   if (!navigator.onLine) return;
   for (let o of db.watch
+    .slice()
+    .sort((a, b) => (a.checked || 0) - (b.checked || 0))
     .filter((x) => !x.checked || Date.now() - x.checked > 3600000)
     .slice(0, 3)) {
     try {
@@ -1402,6 +1448,7 @@ async function refresh() {
           " per adult"
         : "No matches";
       o.checked = Date.now();
+      o.last += " · " + new Date(o.checked).toLocaleString("en-GB");
     } catch {
       o.last = "Refresh unavailable";
     }
@@ -1425,11 +1472,16 @@ function settings() {
       "CAD",
       "AUD",
     ]) +
+      input(
+        "airlines",
+        "Favorite airlines · IATA codes, comma-separated",
+        db.airlines || "",
+      ) +
       select("graphics", "Graphics", ["Adaptive", "Low power"], db.graphics) +
       "<p>Norway · English · 24-hour time · kilometers</p><h3>Local storage</h3><p>Saved data stays in this browser. Watchlist refreshes up to three searches on launch, at most hourly per search. Search parameters are sent to WhenToFly.</p>" +
       btn("Export data", "download()", "pill") +
       '<label>Restore a trusted AERION backup<input type=file accept=".json" onchange="restore(this.files[0])"></label><p>On iPhone, use Safari → Share → Add to Home Screen.</p>',
-    "q.currency=val('currency');db.graphics=val('graphics');apply()",
+    "db.airlines=val('airlines');q.currency=val('currency');db.graphics=val('graphics');apply()",
   );
 }
 function download() {
@@ -1456,6 +1508,22 @@ async function restore(file) {
         "history",
         "presets",
       ].every((k) => Array.isArray(data[k]))
+    )
+      throw Error();
+    if (
+      [...data.history].some(
+        (r) => !Number.isFinite(r.price) || typeof r.key !== "string",
+      ) ||
+      [data.q, ...data.saved, ...data.watch, ...data.recent].some(
+        (o) =>
+          !/^\d{4}-\d{2}-\d{2}$/.test(o.start) ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(o.end) ||
+          !Array.isArray(o.ages) ||
+          typeof o.from !== "string" ||
+          typeof o.to !== "string" ||
+          !o.filters,
+      ) ||
+      data.fav.some((k) => !air[k])
     )
       throw Error();
     if (confirm("Replace all local AERION data with this trusted backup?")) {
@@ -1569,3 +1637,228 @@ if ("serviceWorker" in navigator)
       if (!document.hidden) reg.update().catch(() => {});
     });
   });
+
+function matrix() {
+  let rows = db.history.filter((r) => r.key === key(query));
+  if (!rows.length)
+    return openBox(
+      "Price calendar",
+      "<p>No observations for this search yet.</p>",
+    );
+  let days = [...new Set(rows.map((r) => r.day))].sort(),
+    backs = [...new Set(rows.map((r) => r.back || ""))].sort();
+  let min = Math.min(...rows.map((r) => r.price)),
+    max = Math.max(...rows.map((r) => r.price));
+  const shade = (p) =>
+    p === min
+      ? "#65e2af"
+      : p > min + (max - min) * 0.65
+        ? "#ff8c94"
+        : "#ffc36a";
+  let body =
+    "<p>Lowest observed " +
+    esc(query.currency) +
+    " per adult by departure (rows) and return (columns). Tap a price to load dates. Older offers may have expired.</p><div class=scroll><table><tr><th>Depart</th>" +
+    backs.map((d) => "<th>" + esc(d || "One way") + "</th>").join("") +
+    "</tr>";
+  for (let d of days)
+    body +=
+      "<tr><th>" +
+      esc(d) +
+      "</th>" +
+      backs
+        .map((b) => {
+          let list = rows
+            .filter((r) => r.day === d && (r.back || "") === b)
+            .sort((a, b) => a.price - b.price);
+          return (
+            "<td>" +
+            (list.length
+              ? '<button style="color:' +
+                shade(list[0].price) +
+                '" onclick="loadDay(' +
+                db.history.indexOf(list[0]) +
+                ')">' +
+                Math.round(list[0].price) +
+                "</button>"
+              : "—") +
+            "</td>"
+          );
+        })
+        .join("") +
+      "</tr>";
+  body += "</table></div><h3>Observations by retrieval date</h3>";
+  for (let r of rows.slice(0, 24)) {
+    let prior = rows
+      .slice(rows.indexOf(r) + 1)
+      .find((o) => o.to === r.to && o.day === r.day && o.back === r.back);
+    body +=
+      "<small>" +
+      new Date(r.time).toLocaleDateString("en-GB") +
+      " · " +
+      esc(r.to) +
+      " · " +
+      esc(r.day) +
+      " · " +
+      esc(r.price) +
+      (prior
+        ? " (" +
+          (r.price - prior.price > 0 ? "+" : "") +
+          (r.price - prior.price).toFixed(2) +
+          ")"
+        : "") +
+      '</small><div style="height:6px;border-radius:8px;margin-bottom:12px;background:' +
+      shade(r.price) +
+      ";width:" +
+      Math.round((r.price / max) * 100) +
+      '%"></div>';
+  }
+  openBox("Price matrix", body);
+}
+function loadDay(i) {
+  let r = db.history[i];
+  restoreQuery();
+  q.start = r.day;
+  q.end = r.back || date(7, r.day);
+  q.mode = "Exact";
+  if (r.to && air[r.to]) q.to = r.to;
+  modal.close();
+  home();
+}
+let legs = [];
+function planner(jaw) {
+  let dest = q.to && q.to !== "anywhere" ? q.to.split(",")[0] : "",
+    origin = q.from.split(",")[0];
+  legs = [
+    { from: origin, to: dest, start: q.start, cabin: q.cabin },
+    {
+      from: jaw ? "" : dest,
+      to: jaw ? origin : "",
+      start: q.end,
+      cabin: q.cabin,
+    },
+  ];
+  editLegs();
+}
+function editLegs() {
+  openBox(
+    "Multi-city & open-jaw",
+    "<p>Each leg is a separate one-way search and ticket. Filters and budget apply per leg. Allow time for baggage and check-in. No connection protection is assumed.</p>" +
+      legs
+        .map(
+          (l, i) =>
+            "<div class=grid>" +
+            input(
+              "from" + i,
+              "From · IATA",
+              l.from,
+              "text",
+              "maxlength=3 list=codes",
+            ) +
+            input(
+              "to" + i,
+              "To · IATA",
+              l.to,
+              "text",
+              "maxlength=3 list=codes",
+            ) +
+            input("start" + i, "Departure", l.start, "date") +
+            select("cabin" + i, "Cabin", cabins, l.cabin) +
+            "</div>",
+        )
+        .join("") +
+      "<datalist id=codes>" +
+      Object.keys({ ...cities, ...air })
+        .map((k) => '<option value="' + k + '">' + esc(nameOf(k)) + "</option>")
+        .join("") +
+      "</datalist><div class=row>" +
+      (legs.length < 5
+        ? btn(
+            "+ Leg",
+            'readLegs();legs.push({from:legs.at(-1).to,to:"",start:legs.at(-1).start,cabin:q.cabin});editLegs()',
+            "pill",
+          )
+        : "") +
+      (legs.length > 2
+        ? btn("Remove last", "readLegs();legs.pop();editLegs()")
+        : "") +
+      "</div>",
+    "planSearch()",
+    "Search separate tickets",
+  );
+}
+function readLegs() {
+  legs.forEach((l, i) => {
+    for (let k of ["from", "to", "start", "cabin"]) l[k] = val(k + i);
+    l.from = l.from.toUpperCase();
+    l.to = l.to.toUpperCase();
+  });
+}
+async function planSearch() {
+  readLegs();
+  if (
+    legs.some(
+      (l, i) =>
+        !(air[l.from] || cities[l.from]) ||
+        !(air[l.to] || cities[l.to]) ||
+        l.from === l.to ||
+        !l.start ||
+        l.start < (legs[i - 1]?.start || date()),
+    )
+  )
+    return alert("Check codes and chronological travel dates.");
+  if (Object.keys(q.filters).some((k) => k.startsWith("return_")))
+    return alert(
+      "Clear return-only time filters before searching separate tickets.",
+    );
+  controller?.abort();
+  controller = new AbortController();
+  let { signal } = controller;
+  modal.close();
+  fares = [];
+  compare = [];
+  content.innerHTML =
+    "<h2>Separate tickets</h2><p>Review every leg before booking. No combined availability or protection.</p><div id=legs></div><div id=pending></div>";
+  let list = $("#legs"),
+    pending = $("#pending");
+  list.scrollIntoView({ block: "center" });
+  let itinerary = legs.map((l) => ({
+    ...structuredClone(q),
+    ...l,
+    trip: "One way",
+    mode: "Exact",
+    end: date(7, l.start),
+  }));
+  db.saved.unshift(...itinerary);
+  save();
+  for (let o of itinerary) {
+    pending.innerHTML =
+      "<progress></progress>" +
+      btn(
+        "Cancel",
+        'controller.abort();document.getElementById("pending").textContent="Cancelled"',
+      );
+    list.insertAdjacentHTML(
+      "beforeend",
+      "<h3>" + route(o) + " · " + esc(o.start) + "</h3>",
+    );
+    try {
+      let { rows } = await request(o, signal);
+      if (signal.aborted) return;
+      if (!rows.length)
+        list.insertAdjacentHTML(
+          "beforeend",
+          "<p>No matching offers returned</p>",
+        );
+      for (let r of rows) {
+        let i = fares.push(r) - 1;
+        list.insertAdjacentHTML("beforeend", card(r, i, "", 0, false, true));
+      }
+    } catch (e) {
+      if (signal.aborted) return;
+      list.insertAdjacentHTML("beforeend", "<p>" + esc(e.message) + "</p>");
+    }
+  }
+  pending.innerHTML =
+    "<p>Each leg was added to Saved for individual searches.</p>";
+}

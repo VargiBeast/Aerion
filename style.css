@@ -707,3 +707,34 @@ button:disabled {
     width: 25px;
   }
 }
+table {
+  border-spacing: 6px;
+  white-space: nowrap;
+}
+td,
+th {
+  background: #08172a;
+  text-align: center;
+  padding: 6px;
+  border-radius: 9px;
+  font-weight: 400;
+  font-size: 14px;
+}
+td button {
+  margin: auto;
+}
+.line {
+  background: linear-gradient(90deg, #356088, #a0eaff, #356088);
+  background-size: 200% 100%;
+  animation: fly 4s linear infinite;
+}
+@keyframes fly {
+  to {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .line {
+    animation: none;
+  }
+}
